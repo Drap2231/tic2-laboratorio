@@ -1,0 +1,8 @@
+id_prestamo,id_equipo,fecha_prestamo,estado,causa_rechazo
+P-001,LAP-01,2026-10-01,Entregado,Registro duplicado en CSV
+P-002,PROY-01,2026-10-01,Devuelto,Registro duplicado en CSV
+P-024,LAP-02,2026-10-32,Devuelto,Formato de fecha inválido
+P-025,PROY-02,9999-99-99,Entregado,Formato de fecha inválido
+P-026,LAP-99,2026-10-13,Entregado,Equipo inexistente
+P-027,CAB-01,2026-10-13,Perdido,Estado no permitido
+P-028,,2026-10-14,Entregado,Campo obligatorio vacío

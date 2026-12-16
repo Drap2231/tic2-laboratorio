@@ -1,57 +1,65 @@
-# TIC 2 — Operación y orquestación del laboratorio de préstamos
+# TIC2 · Orquestación del laboratorio de préstamos
 
-Prueba de concepto de la fase inicial. Dagster ejecuta `leer → validar → cargar`; PostgreSQL almacena préstamos; Docker Compose levanta ambos servicios. La validación es **mínima** y no sustituye el procesamiento completo de TIC 1.
+Dagster ejecuta el trabajo `pipeline_prestamos` en tres pasos. **Leer** toma una copia del CSV, **validar** aplica las reglas de TIC1 y escribe los rechazos con su causa, y **cargar** inserta los préstamos válidos en PostgreSQL. El resumen indica cuántas filas se leyeron, cuántas pasaron la validación y cuántas se insertaron realmente.
 
-## Requisitos
+## Ejecutar el lote de TIC1
 
-Docker Desktop con Docker Compose, o Docker Engine + Compose en Linux. Puertos locales 3000 y 5432 libres.
+1. Abre una terminal en la carpeta del repositorio. Necesitas Docker con Compose y los puertos locales 3000 y 5432 libres.
+2. Si ya usabas el proyecto, conserva tu archivo `.env` con los valores que usaste para crear la base. Para una instalación nueva, crea un archivo llamado `.env` junto a `compose.yaml`. Escribe `POSTGRES_PASSWORD=` seguido de una contraseña local de tu elección. Por defecto el usuario es `tic2` y la base es `prestamos`. Ambos se pueden configurar con `POSTGRES_USER` y `POSTGRES_DB`.
+3. Ejecuta `docker compose up --build -d`. Comprueba los servicios con `docker compose ps`.
+4. Abre [Dagster](http://localhost:3000), selecciona **pipeline_prestamos**, entra a **Launchpad** y pulsa **Launch Run**. La configuración predeterminada procesa `datos/LOTE_001_prestamos.csv`.
+5. Abre el paso **cargar** para ver el resumen. En la carpeta del proyecto encontrarás `salidas/LOTE_001/<id_de_ejecución>/raw/LOTE_001_prestamos.csv` y `salidas/LOTE_001/<id_de_ejecución>/rechazados_LOTE_001.csv`. Cada ejecución conserva sus propias evidencias.
 
-## Iniciar
+| Resultado con el lote entregado | Primera ejecución en una base vacía | Segunda ejecución del mismo lote |
+|---|---:|---:|
+| Filas leídas | 30 | 30 |
+| Filas válidas | 23 | 23 |
+| Filas rechazadas | 7 | 7 |
+| Préstamos nuevos insertados | 23 | 0 |
+| IDs válidos que ya estaban en la base | 0 | 23 |
 
-1. Ejecutar `docker compose up --build -d`.
-2. Comprobar con `docker compose ps` y `docker compose logs dagster`.
-3. Abrir http://localhost:3000, buscar `pipeline_prestamos`, abrir **Launchpad** y lanzar la ejecución.
-4. Consultar la base:
-   `docker compose exec postgres psql -U tic2 -d prestamos -c "SELECT * FROM prestamos ORDER BY id_prestamo;"`
-   Si cambiaste POSTGRES_USER/DB, cambia también los parámetros `-U` y `-d`.
+Los 7 rechazos son dos IDs repetidos dentro del CSV, dos fechas inválidas, un equipo inexistente, un estado no permitido y un equipo vacío. El archivo entregado por TIC1 se conserva en `tests/referencias/rechazados_LOTE_001.csv` para comparar los resultados.
 
-## Configuración de la ejecución
+Para consultar los datos desde PostgreSQL con la configuración predeterminada, ejecuta
 
-En el Launchpad, los parámetros de la operación `leer` son `archivo`, `lote_id` y `simular_fallo_temporal`. Usa los valores por defecto para la primera ejecución. Para el CSV defectuoso, cambia `archivo` a `/app/datos/prestamos_sin_estado.csv`. Para simular un fallo de lectura transitorio, activa `simular_fallo_temporal`; el primer intento falla y el segundo continúa. La sintaxis concreta del Launchpad depende de la versión instalada de Dagster.
+```bash
+docker compose exec postgres psql -U tic2 -d prestamos -c "SELECT * FROM public.prestamos ORDER BY id_prestamo;"
+```
 
-## Pruebas solicitadas por la diapositiva 15
+## Procesar otro lote
 
-| Prueba | Cómo hacerla | Resultado esperado |
+Copia el CSV en `datos/`. En el **Launchpad** puedes pegar esta configuración y cambiar el nombre del archivo y del lote.
+
+```yaml
+ops:
+  leer:
+    config:
+      archivo: LOTE_001_prestamos.csv
+      lote_id: LOTE_001
+      simular_fallo_temporal: false
+```
+
+El encabezado requerido es `id_prestamo,id_equipo,fecha_prestamo,estado`. TIC1 comprueba que los IDs del préstamo y del equipo tengan valor, identifica repeticiones de préstamo en el archivo, valida la fecha con el formato `%Y-%m-%d`, y comprueba los catálogos de equipos y estados. Las causas se conservan en el orden del validador original. Un registro puede tener varias. Si falta una columna o el CSV solo contiene el encabezado, el paso **validar** falla y la carga se omite.
+
+El catálogo de equipos admite `LAP-01`, `LAP-02`, `PROY-01`, `PROY-02` y `CAB-01`. Los estados son `Entregado` y `Devuelto`. Un ID que ya existe en PostgreSQL conserva los datos de su primera carga. El contador `duplicados_db` recoge esos casos.
+
+También se conserva la interfaz de consola del validador de TIC1. Este comando ejecuta la misma validación y carga directamente, con las variables de conexión de Compose.
+
+```bash
+docker compose exec dagster python validar_prestamos.py --archivo datos/LOTE_001_prestamos.csv --lote LOTE_001
+```
+
+## Pruebas y recuperación
+
+| Prueba | Procedimiento | Resultado esperado |
 |---|---|---|
-| Archivo correcto | Ejecutar valores predeterminados | 3 operaciones correctas; 5 filas |
-| Falta `estado` | Usar `prestamos_sin_estado.csv` | Falla `validar`; no se ejecuta `cargar` |
-| Archivo temporalmente inaccesible (simulado) | Activar `simular_fallo_temporal` | Primer intento de `leer` falla, luego reintenta |
-| Mismo lote dos veces | Ejecutar dos veces `LOTE_001` | Sigue habiendo 5 filas por clave primaria y upsert |
-| PostgreSQL no disponible | `docker compose stop postgres`, luego lanzar job | `cargar` falla y registra reintento/error |
-| Recuperación | `docker compose start postgres`, esperar y ejecutar | La carga vuelve a funcionar |
+| Comparar con TIC1 | Ejecutar `docker compose exec dagster python -m pytest -q` | Verifica conteos, copia original y cada fila de cuarentena |
+| Columna ausente | Usar `prestamos_sin_estado.csv` en el Launchpad | Falla el paso validar e identifica la columna |
+| Fallo temporal de lectura | Activar `simular_fallo_temporal: true` | Dagster reintenta una vez y continúa |
+| Repetir el lote | Lanzar el trabajo dos veces | La segunda ejecución informa 0 inserciones nuevas |
+| Base fuera de servicio | Ejecutar `docker compose stop postgres` y lanzar el trabajo | Se conserva la cuarentena y el paso cargar reintenta y falla |
+| Recuperar la carga | Ejecutar `docker compose start postgres`, esperar a que esté disponible y relanzar | Los IDs ya existentes se conservan |
 
-Para contar filas: `docker compose exec postgres psql -U tic2 -d prestamos -c "SELECT COUNT(*) FROM prestamos;"`.
+Si el volumen contiene la tabla de la demostración anterior (ID entero y columna `equipo`), la primera carga conserva esa tabla en `tic2_demo.prestamos` con sus filas y crea `public.prestamos` para el formato TIC1. La migración y las inserciones se confirman en una sola transacción.
 
-**Aviso:** Si se detiene PostgreSQL, Dagster continúa activo porque son servicios separados. Docker Compose solo verifica la salud al iniciar. La prueba de lectura es una simulación controlada, no un fallo real del sistema de archivos.
-
-
-## Contrato inicial con TIC 1
-
-Entrada: ruta CSV dentro de `/app/datos`, `lote_id` no vacío. Salida mínima: conteos en logs y tabla `prestamos` con `id_prestamo` único. Fallos de estructura detienen la carga. TIC 1 deberá acordar después reglas de calidad completas, formato de resultados válidos/rechazados, manejo de cuarentena y claves de negocio.
-
-## Limitaciones
-
-- `dagster dev` es para desarrollo local, no despliegue de producción.
-- Las dependencias Python están acotadas por rangos, pero no fijadas a un lockfile; para reproducibilidad estricta se deben congelar versiones después de verificar el entorno.
-- Se usa una única tabla de demostración y `upsert`; no es un Data Warehouse dimensional.
-- El historial de Dagster se guarda en un volumen local; no se configura su almacenamiento de eventos en PostgreSQL.
-- El reintento de `cargar` aplica a excepciones de la operación, no clasifica aún fallos permanentes y transitorios.
-- Si cambias usuario/contraseña en `.env` después de crear el volumen de PostgreSQL, debes actualizar las credenciales de la base existente o recrear el volumen de forma consciente.
-
-## Detener
-
-`docker compose down` conserva los datos. **No usar `docker compose down -v`** si quieres conservar las evidencias.
-
-## Pruebas unitarias opcionales
-
-Con Python 3.11 y dependencias instaladas: `python -m pytest -q`.
+Para detener el laboratorio conservando la base y el historial de Dagster, ejecuta `docker compose down`.

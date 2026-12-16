@@ -1,6 +1,6 @@
-id_prestamo,equipo,estado
-1,Laptop,prestado
-2,Proyector,devuelto
-3,Cable,prestado
-4,Laptop,devuelto
-5,Proyector,prestado
+id_prestamo,id_equipo,fecha_prestamo,estado
+P-001,LAP-01,2026-10-01,Entregado
+P-002,PROY-01,2026-10-01,Devuelto
+P-003,CAB-01,2026-10-02,Entregado
+P-004,LAP-02,2026-10-02,Devuelto
+P-005,PROY-02,2026-10-03,Entregado

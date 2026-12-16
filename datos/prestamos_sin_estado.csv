@@ -1,3 +1,2 @@
-id_prestamo,equipo
-1,Laptop
-2,Proyector
+id_prestamo,id_equipo,fecha_prestamo
+P-001,LAP-01,2026-10-01
