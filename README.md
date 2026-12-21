@@ -26,6 +26,29 @@ Para consultar los datos desde PostgreSQL con la configuración predeterminada, 
 docker compose exec postgres psql -U tic2 -d prestamos -c "SELECT * FROM public.prestamos ORDER BY id_prestamo;"
 ```
 
+## Leer los logs de Dagster
+
+Abre la ejecución en Dagster y selecciona **leer**, **validar** o **cargar**. Los mensajes en español también se guardan en `salidas/logs/<run_id>.txt` desde el primer intento de lectura. La hora está en UTC. El nombre del TXT coincide con el identificador de ejecución de Dagster. Cada ejecución tiene su propio archivo, incluso al repetir el mismo lote.
+
+Para abrir el último registro en Windows, ejecuta en PowerShell desde la carpeta del proyecto
+
+```powershell
+$registro = Get-ChildItem .\salidas\logs\*.txt | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($registro) { notepad.exe $registro.FullName }
+```
+
+Para seguir ese registro en la terminal mientras avanza la ejecución, usa `Get-Content $registro.FullName -Encoding UTF8 -Wait`. Sal con Ctrl+C.
+
+| Mensaje | Qué hacer |
+|---|---|
+| INICIO | Confirma el lote, el archivo y el número de intento. |
+| OK | Revisa las cantidades. Los préstamos que ya existían en la base se cuentan aparte. |
+| AVISO | El flujo continúa. Abre el CSV indicado y consulta la columna causa_rechazo. |
+| REINTENTO | Espera cinco segundos y revisa el segundo intento en el mismo TXT. |
+| ERROR | Corrige el problema indicado en la tarea y lanza el flujo otra vez. |
+
+El TXT resume las tareas del pipeline. Los detalles técnicos completos siguen disponibles en Dagster. Si la aplicación falla antes de iniciar las tareas, revisa `docker compose logs --tail=50 dagster postgres`. Si la carpeta de logs tiene problemas de escritura, Dagster muestra un aviso en la interfaz.
+
 ## Procesar otro lote
 
 Copia el CSV en `datos/`. En el **Launchpad** puedes pegar esta configuración y cambiar el nombre del archivo y del lote.

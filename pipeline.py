@@ -2,9 +2,10 @@
 import os
 from pathlib import Path
 
-from dagster import Config, Definitions, Failure, RetryPolicy, job, op
+from dagster import Config, Definitions, Failure, job, op
 
 from leer import preparar_entrada
+from registro import REINTENTO, registrar, ruta_log, supervisar
 from validar_prestamos import cargar_lote, validar_lote
 
 DATOS = Path(os.getenv("DATOS_DIR", Path(__file__).parent / "datos")).resolve()
@@ -16,31 +17,40 @@ class LecturaConfig(Config):
     simular_fallo_temporal: bool = False
 
 
-@op(retry_policy=RetryPolicy(max_retries=1, delay=5))
+@op(retry_policy=REINTENTO)
 def leer(context, config: LecturaConfig):
-    if config.simular_fallo_temporal and context.retry_number == 0:
-        raise OSError("Fallo temporal simulado de lectura")
-    ruta = (DATOS / config.archivo).resolve()
-    if not ruta.is_relative_to(DATOS):
-        raise Failure(f"El archivo debe estar dentro de {DATOS}")
-    datos = preparar_entrada(ruta, config.lote_id, context.run_id)
-    context.log.info(f"Lote {config.lote_id}: {len(datos['registros'])} filas leídas")
+    detalle = f"Archivo {config.archivo}. Registro en {ruta_log(context)}."
+    with supervisar(context, config.lote_id, detalle, REINTENTO):
+        if config.simular_fallo_temporal and context.retry_number == 0:
+            raise Failure("Fallo temporal simulado de lectura. El archivo está intacto.")
+        ruta = (DATOS / config.archivo).resolve()
+        if not ruta.is_relative_to(DATOS):
+            raise Failure(f"Elige un CSV dentro de {DATOS} en Launchpad.")
+        datos = preparar_entrada(ruta, config.lote_id, context.run_id)
+    registrar(context, "OK", f"Se leyeron {len(datos['registros'])} filas y se guardó el original en raw/.")
     return datos
 
 
 @op
 def validar(context, datos):
-    resultado = validar_lote(datos)
-    context.log.info(f"Válidos: {len(resultado['validos'])}. Rechazados: "
-                     f"{resultado['rechazados']}. Cuarentena: {resultado['cuarentena']}")
+    with supervisar(context, datos["lote_id"], "Revisión de columnas y reglas de calidad."):
+        resultado = validar_lote(datos)
+    registrar(context, "OK", f"Válidos: {len(resultado['validos'])}. Rechazados: {resultado['rechazados']}.")
+    if resultado["rechazados"]:
+        registrar(context, "AVISO", f"Revisa la columna causa_rechazo en {resultado['cuarentena']}.")
     return resultado
 
 
-@op(retry_policy=RetryPolicy(max_retries=1, delay=5))
+@op(retry_policy=REINTENTO)
 def cargar(context, datos):
-    resumen = cargar_lote(datos)
-    context.add_output_metadata(resumen)
-    context.log.info(f"Resumen del lote: {resumen}")
+    with supervisar(context, datos["lote_id"], "Carga en PostgreSQL.", REINTENTO):
+        resumen = cargar_lote(datos)
+    context.add_output_metadata({**resumen, "archivo_log": str(ruta_log(context))})
+    registrar(context, "OK", (
+        f"Carga completada. Leídos: {resumen['leidos']}. Válidos: {resumen['validos']}. "
+        f"Rechazados: {resumen['rechazados']}. Insertados: {resumen['insertados']}. "
+        f"Ya existían en PostgreSQL: {resumen['duplicados_db']}."
+    ))
     return resumen
 
 
