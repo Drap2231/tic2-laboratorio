@@ -2,9 +2,73 @@
 
 Dagster ejecuta el trabajo `pipeline_prestamos` en tres pasos. **Leer** toma una copia del CSV, **validar** aplica las reglas de TIC1 y escribe los rechazos con su causa, y **cargar** inserta los préstamos válidos en PostgreSQL. El resumen indica cuántas filas se leyeron, cuántas pasaron la validación y cuántas se insertaron realmente.
 
-## Ejecutar el lote de TIC1
+## Etapa 2. Prueba independiente en Windows
 
-1. Abre una terminal en la carpeta del repositorio. Necesitas Docker con Compose y los puertos locales 3000 y 5432 libres.
+El trabajo **referencia_etapa2** reutiliza el grafo `leer → validar → cargar` con tres préstamos sintéticos (REF-01 a REF-03). Estos IDs están reservados para las pruebas. El trabajo **pipeline_prestamos** sigue disponible para el lote de 30 filas. Ambos escriben en `public.prestamos`. Filtra por `lote_id` al comparar las pruebas.
+
+### Preparar un entorno limpio
+
+1. Instala Docker Desktop con contenedores Linux y abre PowerShell. Comprueba las versiones con `docker version` y `docker compose version`. Libera el puerto local 3000 si ya está en uso.
+2. Descarga [la rama etapa-2](https://github.com/Drap2231/tic2-laboratorio/archive/refs/heads/etapa-2.zip), extrae el ZIP y abre la carpeta que contiene `compose.yaml`. Para aislar los volúmenes usa una carpeta de proyecto nueva, por ejemplo `laboratorio-etapa2`.
+3. En esa carpeta, si es la primera instalación, ejecuta lo siguiente y completa el valor vacío de POSTGRES_PASSWORD con una contraseña local. Guarda el archivo. Si ya tienes .env, conserva los valores usados al crear la base.
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+notepad.exe .env
+```
+
+4. Comprueba la configuración, inicia los servicios y revisa su estado.
+
+```powershell
+docker compose config --quiet
+docker compose up --build -d
+docker compose ps
+```
+
+Espera a que postgres muestre healthy y dagster esté en ejecución. Ante un problema, consulta `docker compose logs --tail=50 dagster postgres`. El servicio PostgreSQL se comunica por la red interna en postgres:5432. El navegador utiliza [Dagster en el puerto 3000](http://127.0.0.1:3000).
+
+### Ejecución manual
+
+Abre Jobs, selecciona **referencia_etapa2**, entra en **Launchpad** y ejecuta el siguiente bloque con **Launch Run**.
+
+```yaml
+ops:
+  leer:
+    config:
+      archivo: referencia.csv
+      lote_id: REF_001
+      simular_fallo_temporal: false
+```
+
+| Prueba | Cambio en Launchpad | Qué observar |
+|---|---|---|
+| Inicial | Usa el bloque anterior | En una base nueva, 3 leídos, 3 insertados, 0 rechazados. |
+| Estructura | Cambia archivo a referencia_sin_estado.csv | validar falla una vez. La carga queda bloqueada y se conservan los tres préstamos. |
+| Recuperación | Restaura referencia.csv y activa simular_fallo_temporal: true | leer reintenta al cabo de 5 s. La carga reconoce los tres IDs existentes. |
+
+Consulta el resultado después de cada ejecución con el usuario y la base predeterminados.
+
+```powershell
+docker compose exec postgres psql -U tic2 -d prestamos -c "SELECT * FROM prestamos WHERE lote_id='REF_001' ORDER BY id_prestamo;"
+```
+
+### Verificación automática y persistencia
+
+Ejecuta `docker compose exec dagster python verificar_etapa2.py`. Este comando procesa los tres escenarios desde Python con la instancia de Dagster del laboratorio. Genera tres ejecuciones en Runs y compara los valores de PostgreSQL. La segunda ejecución debe aparecer como FAILURE por la columna ausente. Si las comprobaciones son correctas, la terminal termina con «Verificación completa». Para las pruebas unitarias usa `docker compose exec dagster python -m pytest -q`.
+
+Anota un ID de Runs, ejecuta `docker compose down` y luego `docker compose up -d` en la misma carpeta. Cuando ambos servicios estén listos, comprueba que el ID siga visible y repite la consulta. Los volúmenes postgres_data y dagster_data conservan la base y el historial. Los CSV y TXT quedan en salidas/. Conserva los volúmenes al cerrar el laboratorio.
+
+### Organización y versiones
+
+- `compose.yaml`, `Dockerfile` y `.env.example` definen los servicios, la imagen Python 3.12 y la configuración de PostgreSQL 16.
+- `requirements.txt` fija las versiones directas de Dagster y su servidor web (1.13.35), psycopg2-binary (2.9.13) y pytest (9.2.0).
+- `pipeline.py` define el grafo y los dos trabajos. `registro.py` genera mensajes en español. Los datos de prueba están en `datos/`.
+- [Registros de las pruebas](evidencias/ejecuciones.txt) obtenidos con Dagster y PostgreSQL en Linux. Se verificaron la ejecución local, la consulta de historial, el lanzamiento por API y las reglas de carga. Quedan por documentar el arranque con Docker Desktop y la reproducción independiente por otra persona.
+
+
+## Ejecutar el lote de 30 filas
+
+1. Abre una terminal en la carpeta del repositorio. Necesitas Docker con Compose y el puerto local 3000 libre.
 2. Si ya usabas el proyecto, conserva tu archivo `.env` con los valores que usaste para crear la base. Para una instalación nueva, crea un archivo llamado `.env` junto a `compose.yaml`. Escribe `POSTGRES_PASSWORD=` seguido de una contraseña local de tu elección. Por defecto el usuario es `tic2` y la base es `prestamos`. Ambos se pueden configurar con `POSTGRES_USER` y `POSTGRES_DB`.
 3. Ejecuta `docker compose up --build -d`. Comprueba los servicios con `docker compose ps`.
 4. Abre [Dagster](http://localhost:3000), selecciona **pipeline_prestamos**, entra a **Launchpad** y pulsa **Launch Run**. La configuración predeterminada procesa `datos/LOTE_001_prestamos.csv`.

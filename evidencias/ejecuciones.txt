@@ -1,0 +1,52 @@
+Pruebas de referencia y de regresión. Fechas en UTC.
+Python 3.12.16, Dagster 1.13.35 y PostgreSQL 16.2 en Linux.
+
+Referencia inicial
+2026-12-25 02:11:03 UTC [leer] [INICIO] Lote REF_001. Ejecución ce42d14e-4901-41b8-acd3-59358afc0f46. Intento 1. Archivo referencia.csv. Registro en salidas/logs/ce42d14e-4901-41b8-acd3-59358afc0f46.txt.
+2026-12-25 02:11:03 UTC [leer] [OK] Se leyeron 3 filas y se guardó el original en raw/.
+2026-12-25 02:11:04 UTC [validar] [INICIO] Lote REF_001. Ejecución ce42d14e-4901-41b8-acd3-59358afc0f46. Intento 1. Revisión de columnas y reglas de calidad.
+2026-12-25 02:11:04 UTC [validar] [OK] Válidos: 3. Rechazados: 0.
+2026-12-25 02:11:04 UTC [cargar] [INICIO] Lote REF_001. Ejecución ce42d14e-4901-41b8-acd3-59358afc0f46. Intento 1. Carga en PostgreSQL.
+2026-12-25 02:11:04 UTC [cargar] [OK] Carga completada. Leídos: 3. Válidos: 3. Rechazados: 0. Insertados: 3. Ya existían en PostgreSQL: 0.
+
+Falta la columna estado
+2026-12-25 02:11:04 UTC [leer] [INICIO] Lote REF_001. Ejecución 6f7d9556-53b5-49c2-ba14-4ae460c0b3b1. Intento 1. Archivo referencia_sin_estado.csv. Registro en salidas/logs/6f7d9556-53b5-49c2-ba14-4ae460c0b3b1.txt.
+2026-12-25 02:11:04 UTC [leer] [OK] Se leyeron 3 filas y se guardó el original en raw/.
+2026-12-25 02:11:04 UTC [validar] [INICIO] Lote REF_001. Ejecución 6f7d9556-53b5-49c2-ba14-4ae460c0b3b1. Intento 1. Revisión de columnas y reglas de calidad.
+2026-12-25 02:11:04 UTC [validar] [ERROR] Faltan columnas: ['estado']. Corrige el CSV de entrada y vuelve a ejecutar. La carga se detuvo. Falló el intento 1.
+
+Reintento y repetición
+2026-12-25 02:11:04 UTC [leer] [INICIO] Lote REF_001. Ejecución a1b23784-2a65-436c-910c-b109b893afe0. Intento 1. Archivo referencia.csv. Registro en salidas/logs/a1b23784-2a65-436c-910c-b109b893afe0.txt.
+2026-12-25 02:11:04 UTC [leer] [REINTENTO] Fallo temporal simulado de lectura. El archivo está intacto. Dagster reintentará en 5 s.
+2026-12-25 02:11:09 UTC [leer] [INICIO] Lote REF_001. Ejecución a1b23784-2a65-436c-910c-b109b893afe0. Intento 2. Archivo referencia.csv. Registro en salidas/logs/a1b23784-2a65-436c-910c-b109b893afe0.txt.
+2026-12-25 02:11:09 UTC [leer] [OK] Se leyeron 3 filas y se guardó el original en raw/.
+2026-12-25 02:11:09 UTC [validar] [INICIO] Lote REF_001. Ejecución a1b23784-2a65-436c-910c-b109b893afe0. Intento 1. Revisión de columnas y reglas de calidad.
+2026-12-25 02:11:09 UTC [validar] [OK] Válidos: 3. Rechazados: 0.
+2026-12-25 02:11:09 UTC [cargar] [INICIO] Lote REF_001. Ejecución a1b23784-2a65-436c-910c-b109b893afe0. Intento 1. Carga en PostgreSQL.
+2026-12-25 02:11:09 UTC [cargar] [OK] Carga completada. Leídos: 3. Válidos: 3. Rechazados: 0. Insertados: 0. Ya existían en PostgreSQL: 3.
+
+Ejecución mediante la API del servidor web de Dagster
+2026-12-25 02:12:16 UTC [leer] [INICIO] Lote REF_001. Ejecución ccd7dd73-183a-4837-86c5-d4a607703a43. Intento 1. Archivo referencia.csv. Registro en salidas/logs/ccd7dd73-183a-4837-86c5-d4a607703a43.txt.
+2026-12-25 02:12:16 UTC [leer] [OK] Se leyeron 3 filas y se guardó el original en raw/.
+2026-12-25 02:12:18 UTC [validar] [INICIO] Lote REF_001. Ejecución ccd7dd73-183a-4837-86c5-d4a607703a43. Intento 1. Revisión de columnas y reglas de calidad.
+2026-12-25 02:12:18 UTC [validar] [OK] Válidos: 3. Rechazados: 0.
+2026-12-25 02:12:20 UTC [cargar] [INICIO] Lote REF_001. Ejecución ccd7dd73-183a-4837-86c5-d4a607703a43. Intento 1. Carga en PostgreSQL.
+2026-12-25 02:12:20 UTC [cargar] [OK] Carga completada. Leídos: 3. Válidos: 3. Rechazados: 0. Insertados: 0. Ya existían en PostgreSQL: 3.
+
+Lote de 30 filas
+2026-12-25 02:12:37 UTC [leer] [INICIO] Lote LOTE_001. Ejecución b1eeac5b-da55-4a69-8176-644b58ae9f99. Intento 1. Archivo /tmp/tmp.De6CAlzaLV/code/datos/LOTE_001_prestamos.csv. Registro en salidas/logs/b1eeac5b-da55-4a69-8176-644b58ae9f99.txt.
+2026-12-25 02:12:37 UTC [leer] [OK] Se leyeron 30 filas y se guardó el original en raw/.
+2026-12-25 02:12:37 UTC [validar] [INICIO] Lote LOTE_001. Ejecución b1eeac5b-da55-4a69-8176-644b58ae9f99. Intento 1. Revisión de columnas y reglas de calidad.
+2026-12-25 02:12:37 UTC [validar] [OK] Válidos: 23. Rechazados: 7.
+2026-12-25 02:12:37 UTC [validar] [AVISO] Revisa la columna causa_rechazo en salidas/LOTE_001/b1eeac5b-da55-4a69-8176-644b58ae9f99/rechazados_LOTE_001.csv.
+2026-12-25 02:12:37 UTC [cargar] [INICIO] Lote LOTE_001. Ejecución b1eeac5b-da55-4a69-8176-644b58ae9f99. Intento 1. Carga en PostgreSQL.
+2026-12-25 02:12:37 UTC [cargar] [OK] Carga completada. Leídos: 30. Válidos: 23. Rechazados: 7. Insertados: 23. Ya existían en PostgreSQL: 0.
+
+Repetición del lote de 30 filas
+2026-12-25 02:12:37 UTC [leer] [INICIO] Lote LOTE_001. Ejecución 67af7a26-efaf-456f-88d1-3dbad73e5882. Intento 1. Archivo /tmp/tmp.De6CAlzaLV/code/datos/LOTE_001_prestamos.csv. Registro en salidas/logs/67af7a26-efaf-456f-88d1-3dbad73e5882.txt.
+2026-12-25 02:12:37 UTC [leer] [OK] Se leyeron 30 filas y se guardó el original en raw/.
+2026-12-25 02:12:37 UTC [validar] [INICIO] Lote LOTE_001. Ejecución 67af7a26-efaf-456f-88d1-3dbad73e5882. Intento 1. Revisión de columnas y reglas de calidad.
+2026-12-25 02:12:37 UTC [validar] [OK] Válidos: 23. Rechazados: 7.
+2026-12-25 02:12:37 UTC [validar] [AVISO] Revisa la columna causa_rechazo en salidas/LOTE_001/67af7a26-efaf-456f-88d1-3dbad73e5882/rechazados_LOTE_001.csv.
+2026-12-25 02:12:37 UTC [cargar] [INICIO] Lote LOTE_001. Ejecución 67af7a26-efaf-456f-88d1-3dbad73e5882. Intento 1. Carga en PostgreSQL.
+2026-12-25 02:12:37 UTC [cargar] [OK] Carga completada. Leídos: 30. Válidos: 23. Rechazados: 7. Insertados: 0. Ya existían en PostgreSQL: 23.

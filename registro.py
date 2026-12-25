@@ -12,8 +12,8 @@ from dagster import Failure, RetryPolicy
 REINTENTO = RetryPolicy(max_retries=1, delay=5)
 
 
-def ruta_log(context):
-    return Path(os.getenv("SALIDAS_DIR", "salidas")) / "logs" / f"{context.run_id}.txt"
+def ruta_log(run_id):
+    return Path(os.getenv("SALIDAS_DIR", "salidas")) / "logs" / f"{run_id}.txt"
 
 
 def registrar(context, estado, mensaje):
@@ -27,7 +27,7 @@ def registrar(context, estado, mensaje):
     else:
         context.log.info(linea)
 
-    ruta = ruta_log(context)
+    ruta = ruta_log(context.run_id)
     try:
         ruta.parent.mkdir(parents=True, exist_ok=True)
         with ruta.open("a", encoding="utf-8") as archivo:
@@ -66,14 +66,25 @@ def diagnostico(error, tarea):
     return f"Error {type(error).__name__}. Consulta los detalles de la tarea {tarea} en Dagster."
 
 
+def es_transitorio(error):
+    if isinstance(error, Failure):
+        return error.allow_retries
+    if isinstance(error, psycopg2.OperationalError):
+        return error.pgcode is None or error.pgcode.startswith(("08", "40", "53", "57P0"))
+    return isinstance(error, (TimeoutError, BlockingIOError, ConnectionError))
+
+
 @contextmanager
 def supervisar(context, lote, detalle, politica=None):
     intento = context.retry_number + 1
-    registrar(context, "INICIO", f"Lote {lote}. Intento {intento}. {detalle}")
+    registrar(context, "INICIO", f"Lote {lote}. Ejecución {context.run_id}. Intento {intento}. {detalle}")
     try:
         yield
     except Exception as error:
         motivo = diagnostico(error, context.op.name)
+        if politica and not es_transitorio(error):
+            registrar(context, "ERROR", motivo)
+            raise Failure(motivo, allow_retries=False) from error
         if politica and context.retry_number < politica.max_retries:
             registrar(context, "REINTENTO", f"{motivo} Dagster reintentará en {politica.delay} s.")
         else:

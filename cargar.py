@@ -32,8 +32,8 @@ def preparar_tabla(cursor):
     """)
 
 
-def cargar_datos(registros, lote_id):
-    conexion = psycopg2.connect(
+def conectar():
+    return psycopg2.connect(
         host=os.environ["POSTGRES_HOST"],
         dbname=os.environ["POSTGRES_DB"],
         user=os.environ["POSTGRES_USER"],
@@ -41,6 +41,10 @@ def cargar_datos(registros, lote_id):
         port=os.getenv("POSTGRES_PORT", "5432"),
         connect_timeout=5,
     )
+
+
+def cargar_datos(registros, lote_id):
+    conexion = conectar()
     try:
         with conexion, conexion.cursor() as cursor:
             preparar_tabla(cursor)
